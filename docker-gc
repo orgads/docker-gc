@@ -254,10 +254,14 @@ $DOCKER images --format='{{.Repository}}' | sort | uniq | while read line
 do
   $DOCKER images --no-trunc --format "{{.ID}} {{.CreatedAt}}" $line \
     | sort -k 2 -r \
-    | tail -n +$((MINIMUM_IMAGES_TO_SAVE+1)) \
-    | cut -f 1 -d " " \
-    | uniq >> images.all
+    | uniq \
+    | cut -f 1 -d " " > images.repo
+  # An image can have several tags, also in other repositories, so the images
+  # to save are treated as used rather than only left out of this list.
+  head -n "$MINIMUM_IMAGES_TO_SAVE" images.repo >> images.used
+  cat images.repo >> images.all
 done
+sort -u -o images.used images.used
 
 # Add dangling images to list.
 $DOCKER images --no-trunc --format "{{.ID}}" --filter dangling=true >> images.all
