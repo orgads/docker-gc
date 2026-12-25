@@ -117,19 +117,19 @@ function compute_exclude_ids() {
   # whitespace
   sed 's/^\(.*\)$/ \1 /' $EXCLUDE_FROM_GC | sed '/^ *$/d' > $PROCESSED_EXCLUDES
   # The following looks a bit of a mess, but here's what it does:
-  # 1. Get images
-  # 2. Skip header line
-  # 3. Turn columnar display of 'REPO TAG IMAGEID ....' to 'REPO:TAG IMAGEID'
-  # 4. find lines that contain things mentioned in PROCESSED_EXCLUDES
-  # 5. Grab the image id from the line
-  # 6. Prepend ^ to the beginning of each line
+  # 1. Get images as 'REPO:TAG IMAGEID'
+  # 2. Put a space at the beginning and end, as in PROCESSED_EXCLUDES (docker
+  #    strips them if they are in the format)
+  # 3. find lines that contain things mentioned in PROCESSED_EXCLUDES
+  # 4. Grab the image id from the line
+  # 5. Prepend ^ to the beginning of each line
 
   # What this does is make grep patterns to match image ids mentioned by
   # either repo:tag or image id for later greppage
   $DOCKER images --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
-    | tail -n+2 \
+    | sed 's/.*/ & /' \
     | grep -f $PROCESSED_EXCLUDES 2>/dev/null \
-    | cut -d' ' -f2 \
+    | cut -d' ' -f3 \
     | sed 's/^/^(sha256:)?/' > $EXCLUDE_IDS_FILE
 }
 
@@ -301,7 +301,7 @@ if [[ $DRY_RUN -gt 0 ]]; then
   container_log "The following container would have been removed" containers.reap
 else
   container_log "Removing containers" containers.reap
-  xargs -n 1 $DOCKER rm $FORCE_CONTAINER_FLAG --volumes=true < containers.reap &>/dev/null || true
+  xargs -n 1 $DOCKER rm $FORCE_CONTAINER_FLAG < containers.reap &>/dev/null || true
 fi
 
 # Use -f flag on docker rmi command; forces removal of images that have multiple tags
