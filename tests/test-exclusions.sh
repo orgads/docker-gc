@@ -19,6 +19,8 @@ old='2020-01-01 00:00:00 +0000 UTC'
 case "$*" in
   'ps -a -q --no-trunc') printf '%s\n' c1 c2 ;;
   'ps -q --no-trunc') echo c2 ;;
+  ps*--no-trunc*status=dead*) echo c1 ;;
+  ps*status=dead*) echo c ;; # shortened
   'ps -a') echo 'c2 name' ;;
   inspect*.Image*) echo sha256:eeeeeeeeeeee5555 ;;
   images*dangling=true*) ;;
@@ -75,6 +77,7 @@ check 'redis:.*' 1 "$(printf '%s\n' 'rm -v c1' "$a" "$c" "$d")"          # a pat
 check 'cccccccccccc' 1 "$(printf '%s\n' 'rm -v c1' "$a" "$b" "$d")"      # an image id
 check 'edis:latest' 1 "$(printf '%s\n' 'rm -v c1' "$a" "$b" "$c" "$d")"  # only whole names match
 check '' 1 "$(printf '%s\n' 'rm -v c1' "$b")" 1                         # the newest of each repository
+EXCLUDE_DEAD=1 check '' 1 "$(printf '%s\n' "$a" "$b" "$c" "$d")"        # c1 is dead
 
 # check_failure <pattern of the docker call that fails> [<excluded containers>]
 check_failure() {
