@@ -2,8 +2,8 @@
 #
 # Excluded images are kept, and REMOVE_ASSOCIATED_VOLUME controls whether the
 # volumes of a container are removed. MINIMUM_IMAGES_TO_SAVE counts images, not
-# tags. Uses a fake docker, so nothing is removed
-# from the machine that runs it.
+# tags. Nothing is removed if a docker listing fails. Uses a fake docker, so
+# nothing is removed from the machine that runs it.
 
 set -euo pipefail
 
@@ -14,8 +14,13 @@ trap 'rm -rf -- "$work"' EXIT
 cat > "$work/docker" <<'EOF'
 #!/bin/bash
 old='2020-01-01 00:00:00 +0000 UTC'
+# shellcheck disable=SC2053
+[[ -z ${FAIL:-} || "$*" != $FAIL ]] || exit 1
 case "$*" in
-  'ps -a -q --no-trunc') echo c1 ;;
+  'ps -a -q --no-trunc') printf '%s\n' c1 c2 ;;
+  'ps -q --no-trunc') echo c2 ;;
+  'ps -a') echo 'c2 name' ;;
+  inspect*.Image*) echo sha256:eeeeeeeeeeee5555 ;;
   images*dangling=true*) ;;
   "images --format={{.Repository}}") printf '%s\n' first redis other ;;
   images*CreatedAt*first) echo "sha256:aaaaaaaaaaaa1111 $old" ;;
@@ -33,6 +38,8 @@ case "$*" in
   'images --format'*)
     # No header and no padding, like the real one
     printf '%s\n' 'first:latest aaaaaaaaaaaa' 'redis:latest bbbbbbbbbbbb' 'other:latest cccccccccccc'
+    # More than a pipe holds, so a reader that exits early is noticed
+    seq -f 'filler:%g ffffffffffff' 10000
     ;;
   inspect*FinishedAt*) echo '"2020-01-01T00:00:00Z"' ;;
   inspect*Created*) echo '2020-01-01T00:00:00Z' ;;
@@ -68,4 +75,27 @@ check 'redis:.*' 1 "$(printf '%s\n' 'rm -v c1' "$a" "$c" "$d")"          # a pat
 check 'cccccccccccc' 1 "$(printf '%s\n' 'rm -v c1' "$a" "$b" "$d")"      # an image id
 check 'edis:latest' 1 "$(printf '%s\n' 'rm -v c1' "$a" "$b" "$c" "$d")"  # only whole names match
 check '' 1 "$(printf '%s\n' 'rm -v c1' "$b")" 1                         # the newest of each repository
+
+# check_failure <pattern of the docker call that fails> [<excluded containers>]
+check_failure() {
+  : > "$work/removed"
+  printf '%s\n' "${2:-}" > "$work/exclude-containers"
+  echo first:latest > "$work/exclude"
+  if FAIL=$1 RM_LOG="$work/removed" DOCKER="$work/docker" STATE_DIR="$work/state" PID_DIR="$work" \
+    EXCLUDE_FROM_GC="$work/exclude" EXCLUDE_CONTAINERS_FROM_GC="$work/exclude-containers" \
+    ./docker-gc > /dev/null || [ -s "$work/removed" ]; then
+    echo "a failure of 'docker $1' did not stop the script"
+    cat "$work/removed"
+    exit 1
+  fi
+}
+
+check_failure 'ps -a -q --no-trunc'
+check_failure 'ps -q --no-trunc'
+check_failure 'ps -a' name
+check_failure 'images --format {{.Repository}}:*'
+check_failure 'images --format={{.Repository}}'
+check_failure 'images*CreatedAt*redis'
+check_failure 'images*dangling=true*'
+check_failure 'inspect*{{.Image}}*'
 echo OK

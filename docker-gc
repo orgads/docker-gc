@@ -41,6 +41,9 @@
 
 set -o nounset
 set -o errexit
+# A docker listing that fails must stop the script: a list that is missing
+# containers or images would make the ones in use look unused.
+set -o pipefail
 
 GRACE_PERIOD_SECONDS=${GRACE_PERIOD_SECONDS:=3600}
 MINIMUM_IMAGES_TO_SAVE=${MINIMUM_IMAGES_TO_SAVE:=0}
@@ -116,6 +119,12 @@ function compute_exclude_ids() {
   # or imageid".  Also delete blank lines or lines that only contain
   # whitespace
   sed 's/^\(.*\)$/ \1 /' $EXCLUDE_FROM_GC | sed '/^ *$/d' > $PROCESSED_EXCLUDES
+  # Without patterns grep exits before it reads its input, which fails the
+  # commands that write to it
+  if [ ! -s $PROCESSED_EXCLUDES ]; then
+    > $EXCLUDE_IDS_FILE
+    return
+  fi
   # The following looks a bit of a mess, but here's what it does:
   # 1. Get images as 'REPO:TAG IMAGEID'
   # 2. Put a space at the beginning and end, as in PROCESSED_EXCLUDES (docker
@@ -128,7 +137,7 @@ function compute_exclude_ids() {
   # either repo:tag or image id for later greppage
   $DOCKER images --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
     | sed 's/.*/ & /' \
-    | grep -f $PROCESSED_EXCLUDES 2>/dev/null \
+    | { grep -f $PROCESSED_EXCLUDES || [ $? -eq 1 ]; } \
     | cut -d' ' -f3 \
     | sed 's/^/^(sha256:)?/' > $EXCLUDE_IDS_FILE
 }
@@ -147,7 +156,7 @@ function compute_exclude_container_ids() {
   # Filter out with matching names
   # and put them to $EXCLUDE_CONTAINER_IDS_FILE
   $DOCKER ps -a \
-    | grep -E "$PROCESSED_EXCLUDES" \
+    | { grep -E "$PROCESSED_EXCLUDES" || [ $? -eq 1 ]; } \
     | awk '{ print $1 }' \
     | tr -s " " "\012" \
     | sort -u > $EXCLUDE_CONTAINER_IDS_FILE
@@ -245,7 +254,7 @@ sort containers.reap.tmp | uniq | grep -v -f $EXCLUDE_CONTAINER_IDS_FILE > conta
 comm -23 containers.all containers.reap > containers.keep
 
 # List images used by containers that we keep.
-xargs -n 1 $DOCKER inspect -f '{{.Image}}' < containers.keep 2>/dev/null |
+xargs -r -n 1 $DOCKER inspect -f '{{.Image}}' < containers.keep |
 sort | uniq > images.used
 
 # List images to reap; images that existed last run and are not in use.
