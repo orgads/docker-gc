@@ -241,6 +241,11 @@ container_log "Container not running" containers.exited
 while read line
 do
   EXITED=$(${DOCKER} inspect -f "{{json .State.FinishedAt}}" ${line})
+  # A container that was never started has a zero time here. It may be about to
+  # be started, so count from its creation.
+  if [[ $EXITED == '"0001-'* ]]; then
+    EXITED=$(${DOCKER} inspect -f "{{json .Created}}" ${line})
+  fi
   ELAPSED=$(elapsed_time $EXITED)
   if [[ $ELAPSED -gt $GRACE_PERIOD_SECONDS ]]; then
     echo $line >> containers.reap.tmp
