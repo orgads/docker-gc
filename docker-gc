@@ -229,7 +229,7 @@ comm -23 containers.all containers.running > containers.exited
 if [[ $EXCLUDE_DEAD -gt 0 ]]; then
   echo "Excluding dead containers"
   # List dead containers
-  $DOCKER ps -q -a -f status=dead | sort | uniq > containers.dead
+  $DOCKER ps -q -a --no-trunc -f status=dead | sort | uniq > containers.dead
   comm -23 containers.exited containers.dead > containers.exited.tmp
   cp containers.exited.tmp containers.exited
 fi
@@ -314,7 +314,7 @@ if [[ $DRY_RUN -gt 0 ]]; then
   container_log "The following container would have been removed" containers.reap
 else
   container_log "Removing containers" containers.reap
-  xargs -n 1 $DOCKER rm $FORCE_CONTAINER_FLAG < containers.reap &>/dev/null || true
+  xargs -r -n 1 $DOCKER rm $FORCE_CONTAINER_FLAG < containers.reap &>/dev/null || true
 fi
 
 # Use -f flag on docker rmi command; forces removal of images that have multiple tags
@@ -328,7 +328,7 @@ if [[ $DRY_RUN -gt 0 ]]; then
   image_log "The following image would have been removed" images.reap
 else
   image_log "Removing image" images.reap
-  xargs -n 1 $DOCKER rmi $FORCE_IMAGE_FLAG < images.reap &>/dev/null || true
+  xargs -r -n 1 $DOCKER rmi $FORCE_IMAGE_FLAG < images.reap &>/dev/null || true
 fi
 
 if [[ $REMOVE_VOLUMES -gt 0 ]]; then
@@ -363,7 +363,7 @@ if [[ $REMOVE_VOLUMES -gt 0 ]]; then
       volumes_log "The following volume would have been removed" volumes.reap
     else
       volumes_log "Removing volume" volumes.reap
-      xargs -n 1 $DOCKER volume rm < volumes.reap &>/dev/null || true
+      xargs -r -n 1 $DOCKER volume rm < volumes.reap &>/dev/null || true
     fi
   fi
 fi
