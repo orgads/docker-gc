@@ -43,7 +43,8 @@ case "$*" in
     # More than a pipe holds, so a reader that exits early is noticed
     seq -f 'filler:%g ffffffffffff' 10000
     ;;
-  inspect*FinishedAt*) echo '"2020-01-01T00:00:00Z"' ;;
+  inspect*FinishedAt*) [[ -z ${CREATED:-} ]] || { echo '"0001-01-01T00:00:00Z"'; exit; }; echo '"2020-01-01T00:00:00Z"' ;;
+  inspect*json*Created*c1) echo "\"$CREATED\"" ;;
   inspect*Created*) echo '2020-01-01T00:00:00Z' ;;
   rm*) echo "$*" >> "$RM_LOG" ;;
 esac
@@ -78,6 +79,9 @@ check 'cccccccccccc' 1 "$(printf '%s\n' 'rm -v c1' "$a" "$b" "$d")"      # an im
 check 'edis:latest' 1 "$(printf '%s\n' 'rm -v c1' "$a" "$b" "$c" "$d")"  # only whole names match
 check '' 1 "$(printf '%s\n' 'rm -v c1' "$b")" 1                         # the newest of each repository
 EXCLUDE_DEAD=1 check '' 1 "$(printf '%s\n' "$a" "$b" "$c" "$d")"        # c1 is dead
+# c1 was never started: kept while it is new, removed later
+CREATED=$(date -u +%FT%TZ) check '' 1 "$(printf '%s\n' "$a" "$b" "$c" "$d")"
+CREATED=2020-01-01T00:00:00Z check '' 1 "$(printf '%s\n' 'rm -v c1' "$a" "$b" "$c" "$d")"
 
 # check_failure <pattern of the docker call that fails> [<excluded containers>]
 check_failure() {
